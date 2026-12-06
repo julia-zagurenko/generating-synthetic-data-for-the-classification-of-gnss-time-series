@@ -1,0 +1,12 @@
+[project]
+name = "generating-synthetic-data-for-the-classification-of-gnss-time-series"
+version = "0.1.0"
+requires-python = ">=3.13.3"
+dependencies = [
+    "matplotlib>=3.8",
+    "numpy>=2.1",
+    "openpyxl>=3.1",
+    "pandas>=2.2",
+    "scikit-learn>=1.6",
+    "torch>=2.6",
+]
