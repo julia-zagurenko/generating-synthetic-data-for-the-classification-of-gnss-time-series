@@ -28,17 +28,7 @@
     "CNR",
     "Pr_Residual",
     "Pr_residual_Root_of_sum_of_square_error",
-    "Pr_Residual_cigma",
-    "Pr_Error",
-    "East_error",
-    "North_error",
-    "Up_error",
-    "East_error_gt",
-    "North_error_gt",
-    "Up_error_gt",
-    "East_error_base",
-    "North_error_base",
-    "Up_error_base"
+    "Pr_Residual_cigma"
   ],
   "encoder_epochs": 100,
   "gan_steps": 5000,

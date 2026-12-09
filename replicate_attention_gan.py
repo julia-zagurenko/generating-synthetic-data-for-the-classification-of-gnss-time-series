@@ -24,7 +24,8 @@ from torch.utils.data import DataLoader, TensorDataset
 ROOT = Path(__file__).resolve().parent
 LABEL_COLUMN = "label"
 IDENTIFIER_COLUMNS = {"GPS_Time(s)", "PRN", "index"}
-EXPECTED_FEATURE_COUNT = 16
+FEATURE_COLUMNS = ["Elevation", "Azimuth", "CNR", "Pr_Residual", "Pr_residual_Root_of_sum_of_square_error", "Pr_Residual_cigma"]
+EXPECTED_FEATURE_COUNT = 6
 PAPER_RESULTS = {
     "baseline": {
         "SVM": (0.67, (0.67, 0.67), (0.00, 0.10), (0.00, 0.80)),
@@ -213,15 +214,18 @@ def load_training_data(
     frame.columns = frame.columns.astype(str).str.strip()
     if LABEL_COLUMN not in frame.columns:
         raise ValueError(f"{path.name} is missing required column: {LABEL_COLUMN}")
-    feature_names = [
-        column
-        for column in frame.columns
-        if column != LABEL_COLUMN and column not in IDENTIFIER_COLUMNS
-    ]
+    
+    forbidden = {LABEL_COLUMN} | IDENTIFIER_COLUMNS
+    leak_features = set(FEATURE_COLUMNS) & forbidden
+    if leak_features:
+        raise ValueError(f"Feature list contains forbidden columns: {leak_features}")
+
+    feature_names = FEATURE_COLUMNS.copy()
+
     if len(feature_names) != EXPECTED_FEATURE_COUNT:
         raise ValueError(
             f"{path.name} must contain {EXPECTED_FEATURE_COUNT} feature columns "
-            f"after excluding the label and identifiers; found {len(feature_names)}: "
+            f"after excluding the label, identifiers and leakage columns; found {len(feature_names)}: "
             f"{feature_names}"
         )
     numeric = frame.loc[:, feature_names].apply(pd.to_numeric, errors="coerce")

@@ -1,6 +1,6 @@
 # Воспроизведение эксперимента Attention-GAN для GNSS
 
-`replicate_attention_gan.py` использует все 16 признаков из `GNSS_train.xlsx`, обучает Transformer-энкодер и Attention-WGAN-GP, а затем сравнивает SVM, Random Forest, Logistic Regression и Gradient Boosting. `GPS_Time(s)` и `PRN` рассматриваются как идентификаторы, а `label` — только как целевая переменная; эти три столбца не подаются в модели.
+`replicate_attention_gan.py` использует все 6 признаков из `GNSS_train.xlsx`, обучает Transformer-энкодер и Attention-WGAN-GP, а затем сравнивает SVM, Random Forest, Logistic Regression и Gradient Boosting. `GPS_Time(s)` и `PRN` рассматриваются как идентификаторы, а `label` — только как целевая переменная; эти три столбца не подаются в модели.
 
 ## Устройство эксперимента
 
@@ -63,7 +63,7 @@ python replicate_attention_gan.py --mode baseline
 - `transformer_encoder.pt` и, для полного запуска, `attention_gan_generator.pt`;
 - `GNSS_test_predictions.csv` — только если задан `--predict-unlabeled-test`.
 
-Форматы и названия выходных файлов сохранены. Локальная оценка проводится на holdout из train, поскольку отдельная test-книга не содержит разметку; workbook содержит 74 085 train-строк и 36 188 test-строк.
+Форматы и названия выходных файлов сохранены. Существующие файлы непосредственно в корне `attention_gan_outputs/` не перезаписываются: их `run_metadata.json` относится к прежнему baseline-запуску только на 6 признаках. Локальная оценка проводится на holdout из train, поскольку отдельная test-книга не содержит разметку; workbook содержит 74 085 train-строк и 36 188 test-строк.
 
 ## Визуализация данных и метрик
 
@@ -81,10 +81,13 @@ python visualize_gnss_results.py
 python visualize_gnss_results.py --pdf-only
 ```
 
+В этом режиме файлы `gnss_fig3_paper_vs_local_tables.pdf` и `fig3_paper_vs_local_tables.png` в `attention_gan_outputs/` перезаписываются актуальными данными. PNG показывает все семь метрик для SVM, RF, LR и GB: для baseline и augmented отдельно сравниваются paper и local. Для генерации обоих файлов требуется CSV для fixed-subset, чтение Excel не требуется.
+
 Файлы сохраняются в `attention_gan_outputs/`:
 
 - `gnss_fig1_feature_correlation.png`;
 - `gnss_fig2_data_overview.png`;
 - `gnss_fig3_paper_vs_local_tables.pdf` — две страницы, по одной таблице для local и fixed subset.
+- `fig3_paper_vs_local_tables.png` — сравнение paper/local для baseline и augmented по всем метрикам и классификаторам из fixed-subset.
 
 Можно переопределить пути к данным и outputs параметрами `--train-path`, `--local-results`, `--fixed-results` и `--output-dir`. Числовые признаки коррелируются без `label`, `GPS_Time(s)` и `PRN`; target используется только для графиков распределения и ранжирования связи признаков с меткой.

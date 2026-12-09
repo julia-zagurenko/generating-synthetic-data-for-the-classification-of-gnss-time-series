@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 import matplotlib
+from matplotlib.ticker import MultipleLocator
 
 matplotlib.use("Agg")
 
@@ -18,6 +19,8 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "attention_gan_outputs"
+FIG3_TABLES_FILENAME = "gnss_fig3_paper_vs_local_tables.pdf"
+FIG3_FILENAME = "gnss_fig3_paper_vs_local_tables.png"
 IDENTIFIER_COLUMNS = {"GPS_Time(s)", "PRN", "index"}
 LABEL_COLUMN = "label"
 EXPECTED_FEATURE_COUNT = 16
@@ -26,7 +29,7 @@ SCENARIOS = (
     ("Whampo", 10393, 38144),
     ("Mong Kok", 38145, 74086),
 )
-
+CLASSIFIER_MODELS = ("SVM", "RF", "LR", "GB")
 TABLE_METRICS = (
     ("accuracy", "Accuracy"),
     ("precision_nlos", "Precision NLOS"),
@@ -35,6 +38,12 @@ TABLE_METRICS = (
     ("recall_los", "Recall LOS"),
     ("f1_nlos", "F1 NLOS"),
     ("f1_los", "F1 LOS"),
+)
+COMPARISON_SERIES = (
+    ("baseline", "paper", "Baseline paper", "#264653"),
+    ("baseline", "local", "Baseline local", "#2A9D8F"),
+    ("augmented", "paper", "Augmented paper", "#E76F51"),
+    ("augmented", "local", "Augmented local", "#E9C46A"),
 )
 
 
@@ -288,6 +297,7 @@ def make_comparison_table(csv_path: Path) -> tuple[str, list[str], list[list[str
 def save_comparison_tables(
     local_csv: Path, fixed_csv: Path, output_path: Path
 ) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     tables = [
         make_comparison_table(local_csv),
         make_comparison_table(fixed_csv),
@@ -323,15 +333,108 @@ def save_comparison_tables(
             pdf.savefig(fig, bbox_inches="tight")
             plt.close(fig)
 
+def plot_paper_local_comparison(csv_path: Path, output_path: Path) -> None:
+    if not csv_path.is_file():
+        raise FileNotFoundError(f"Comparison CSV not found: {csv_path}")
+
+    frame = pd.read_csv(csv_path)
+    required = {"setup", "model"}
+    for metric, _ in TABLE_METRICS:
+        required.update({f"paper_{metric}", f"local_{metric}"})
+    missing = sorted(required.difference(frame.columns))
+    if missing:
+        raise ValueError(f"{csv_path.name} is missing required columns: {missing}")
+
+    expected_pairs = {
+        (setup, model)
+        for setup in ("baseline", "augmented")
+        for model in CLASSIFIER_MODELS
+    }
+    observed_pairs = list(zip(frame["setup"], frame["model"]))
+    duplicate_pairs = sorted(
+        pair for pair in expected_pairs if observed_pairs.count(pair) > 1
+    )
+    missing_pairs = sorted(expected_pairs.difference(observed_pairs))
+    if duplicate_pairs or missing_pairs:
+        raise ValueError(
+            f"{csv_path.name} must contain exactly one row for each baseline/"
+            f"augmented classifier; missing={missing_pairs}, "
+            f"duplicates={duplicate_pairs}"
+        )
+
+    value_columns = [
+        f"{source}_{metric}"
+        for metric, _ in TABLE_METRICS
+        for source in ("paper", "local")
+    ]
+    for column in value_columns:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    values = frame[value_columns].to_numpy(dtype=float)
+    if not np.isfinite(values).all() or ((values < 0) | (values > 1)).any():
+        raise ValueError(
+            f"{csv_path.name} must contain finite metric values between 0 and 1."
+        )
+
+    fig, axes = plt.subplots(2, 2, figsize=(17, 10), sharey=True)
+    positions = np.arange(len(TABLE_METRICS))
+    width = 0.19
+    for axis, model in zip(axes.flat, CLASSIFIER_MODELS):
+        model_rows = frame.loc[frame["model"] == model].set_index("setup")
+        for series_index, (setup, source, label, color) in enumerate(
+            COMPARISON_SERIES
+        ):
+            series_values = [
+                model_rows.loc[setup, f"{source}_{metric}"]
+                for metric, _ in TABLE_METRICS
+            ]
+            axis.bar(
+                positions + (series_index - 1.5) * width,
+                series_values,
+                width,
+                label=label,
+                color=color,
+            )
+        axis.set_title(model)
+        axis.set_xticks(
+            positions,
+            labels=[label for _, label in TABLE_METRICS],
+            rotation=35,
+            ha="right",
+        )
+        axis.set_ylim(0, 1)
+        axis.yaxis.set_major_locator(MultipleLocator(0.1))
+        axis.grid(axis="y", alpha=0.25)
+        axis.set_axisbelow(True)
+
+    fig.suptitle("Paper vs local metrics — fixed subset", fontsize=16)
+    fig.supylabel("Score")
+    handles, labels = axes.flat[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.025),
+        ncol=4,
+        frameon=False,
+    )
+    fig.tight_layout(rect=(0, 0.09, 1, 0.94))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+
 
 def main() -> None:
     args = parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    tables_path = args.output_dir / "gnss_fig3_paper_vs_local_tables.pdf"
+    tables_path = args.output_dir / FIG3_TABLES_FILENAME
 
     if args.pdf_only:
         save_comparison_tables(args.local_results, args.fixed_results, tables_path)
+
+        fig3_path = args.output_dir / FIG3_FILENAME
+        plot_paper_local_comparison(args.fixed_results, fig3_path)
         print(f"Saved: {tables_path}")
+        print(f"Saved: {fig3_path}")
         return
 
     frame, features = load_training_data(args.train_path)
